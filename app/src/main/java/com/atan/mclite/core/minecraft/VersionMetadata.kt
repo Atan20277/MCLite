@@ -11,9 +11,13 @@ data class ArtifactRef(
 
 data class OsRule(val name: String?, val arch: String?, val version: String?) {
     fun matches(platform: PlatformProfile): Boolean {
+        val archPattern = arch
+        val versionPattern = version
         val nameOk = name.isNullOrBlank() || name.equals(platform.osName, ignoreCase = true)
-        val archOk = arch.isNullOrBlank() || runCatching { Regex(arch).containsMatchIn(platform.arch) }.getOrDefault(false)
-        val versionOk = version.isNullOrBlank() || runCatching { Regex(version).containsMatchIn(platform.osVersion) }.getOrDefault(false)
+        val archOk = archPattern.isNullOrBlank() ||
+            runCatching { Regex(archPattern).containsMatchIn(platform.arch) }.getOrDefault(false)
+        val versionOk = versionPattern.isNullOrBlank() ||
+            runCatching { Regex(versionPattern).containsMatchIn(platform.osVersion) }.getOrDefault(false)
         return nameOk && archOk && versionOk
     }
 }
