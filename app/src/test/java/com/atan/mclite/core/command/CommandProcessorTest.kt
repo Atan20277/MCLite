@@ -80,6 +80,21 @@ class CommandProcessorTest {
     }
 
     @Test
+    fun content_enable_returnsManageAction() {
+        val result = processor.execute("content mods enable fabric.jar", emptyList())
+        assertEquals(CommandStatus.SUCCESS, result.status)
+        assertEquals(CommandActionType.MANAGE_CONTENT, result.action.type)
+        assertEquals("mods|enable|fabric.jar", result.action.target)
+    }
+
+    @Test
+    fun content_invalidType_returnsError() {
+        val result = processor.execute("content unknown list", emptyList())
+        assertEquals(CommandStatus.ERROR, result.status)
+        assertTrue(result.lines.first().contains("Usage"))
+    }
+
+    @Test
     fun unknownCommand_returnsError() {
         val result = processor.execute("whatever", emptyList())
         assertEquals(CommandStatus.ERROR, result.status)

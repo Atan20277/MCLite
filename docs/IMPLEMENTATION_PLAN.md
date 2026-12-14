@@ -32,11 +32,16 @@
 - JVM tests with a fake fetcher (fixture JSON, no network) for parser/rules/planner/verification/resume/failure paths.
 - UI wiring: `install <version-id>` command fetches the manifest, resolves the version, downloads into the shared game root, verifies hashes, and only then marks the selected instance READY. Progress/errors are shown in the terminal. Real-device install runs are still pending.
 
-### M4+: runtime/auth integration
+### M4 (this PR): local content management
+- Real per-instance mods/resourcepacks/shaderpacks scanning with `.disabled` toggle and delete operations.
+- Terminal `content <type> <list|enable|disable|delete>` command; section views show real file state.
+- Storage import UI and load-order editing are still NOT IMPLEMENTED.
+
+### M5+: runtime/auth integration
 - Bundle/provision Android-compatible Java runtime (artifact strategy + ABI checks).
 - Microsoft OAuth device-code/PKCE flow (requires client ID config via secrets/properties, never committed).
 
-### M5+: mod loaders/content
+### M5+: mod loaders
 - Fabric/Quilt/Forge/NeoForge installers with compatibility matrix.
 
 ### M6+: renderer/input/launch (device-gated)
