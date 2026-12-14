@@ -20,7 +20,12 @@ import com.atan.mclite.core.command.CommandStatus
 import com.atan.mclite.core.dashboard.DashboardProvider
 import com.atan.mclite.core.model.AppSection
 import com.atan.mclite.core.model.ConsoleLine
-import com.atan.mclite.core.model.InstanceEntry
+import com.atan.mclite.core.auth.AuthManager
+import com.atan.mclite.core.auth.AuthState
+import com.atan.mclite.core.instance.InstanceRepository
+import com.atan.mclite.core.launch.LaunchValidator
+import com.atan.mclite.core.model.InstanceConfig
+import com.atan.mclite.core.runtime.RuntimeManager
 import com.atan.mclite.core.settings.AccentColor
 import com.atan.mclite.core.settings.LauncherSettings
 import com.atan.mclite.core.settings.SettingsRepository
@@ -35,6 +40,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dashboardProvider: DashboardProvider
     private lateinit var commandProcessor: CommandProcessor
     private lateinit var instanceAdapter: InstanceAdapter
+    private lateinit var instanceRepo: InstanceRepository
+    private lateinit var authManager: AuthManager
+    private lateinit var runtimeManager: RuntimeManager
+    private lateinit var launchValidator: LaunchValidator
 
     private var currentSection: AppSection = AppSection.HOME
     private val consoleLines = mutableListOf<ConsoleLine>()
@@ -42,8 +51,7 @@ class MainActivity : AppCompatActivity() {
     private var historyIndex = -1
     private val navButtons = linkedMapOf<AppSection, Button>()
 
-    // M1.x: no real instance scanner implemented. Keep empty real state (not fake).
-    private val instances = mutableListOf<InstanceEntry>()
+    private val instances = mutableListOf<InstanceConfig>()
     private var selectedInstanceName: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +63,11 @@ class MainActivity : AppCompatActivity() {
         settings = settingsRepo.load()
         dashboardProvider = DashboardProvider()
         commandProcessor = CommandProcessor(BuildConfig.VERSION_NAME, BuildConfig.APPLICATION_ID)
+        instanceRepo = InstanceRepository(this)
+        authManager = AuthManager(this)
+        runtimeManager = RuntimeManager(android.os.Build.SUPPORTED_ABIS.toList(), false)
+        launchValidator = LaunchValidator()
+        instances.addAll(instanceRepo.load())
 
         setupNav()
         setupInstances()
@@ -103,6 +116,45 @@ class MainActivity : AppCompatActivity() {
         }
         binding.instancesRecycler.layoutManager = LinearLayoutManager(this)
         binding.instancesRecycler.adapter = instanceAdapter
+        binding.createInstanceButton.setOnClickListener {
+            val name = "instance-${instances.size + 1}"
+            val created = instanceRepo.create(name)
+            instances.add(created)
+            selectedInstanceName = created.name
+            refreshInstancesUi()
+            renderDashboard()
+            appendConsole(CommandStatus.SUCCESS.label, "Created local instance: ${created.name} (no Minecraft files installed)")
+        }
+        binding.deleteInstanceButton.setOnClickListener {
+            val selected = instances.firstOrNull { it.name == selectedInstanceName }
+            if (selected == null) {
+                appendConsole(CommandStatus.ERROR.label, "No instance selected.")
+            } else {
+                instanceRepo.delete(selected.id)
+                instances.removeAll { it.id == selected.id }
+                selectedInstanceName = null
+                refreshInstancesUi()
+                renderDashboard()
+                appendConsole(CommandStatus.SUCCESS.label, "Deleted instance: ${selected.name}")
+            }
+        }
+        binding.duplicateInstanceButton.setOnClickListener {
+            val selected = instances.firstOrNull { it.name == selectedInstanceName }
+            if (selected == null) {
+                appendConsole(CommandStatus.ERROR.label, "No instance selected.")
+            } else {
+                val copy = instanceRepo.duplicate(selected.id)
+                if (copy != null) {
+                    instances.add(copy)
+                    selectedInstanceName = copy.name
+                    refreshInstancesUi()
+                    renderDashboard()
+                    appendConsole(CommandStatus.SUCCESS.label, "Duplicated instance: ${copy.name}")
+                } else {
+                    appendConsole(CommandStatus.ERROR.label, "Duplicate failed.")
+                }
+            }
+        }
         refreshInstancesUi()
     }
 
@@ -286,10 +338,43 @@ class MainActivity : AppCompatActivity() {
                 appendLine("- Features not implemented are labeled clearly.")
             }
             AppSection.INSTANCES -> refreshInstancesUi()
+            AppSection.VERSIONS -> binding.sectionBody.text = devBlock(
+                "Minecraft Versions",
+                "DEVELOPMENT",
+                "Manifest parser and SHA-1 verification are implemented. Network fetch/cache UI and version metadata download are not implemented in M2."
+            )
+            AppSection.RUNTIME -> {
+                val info = runtimeManager.detect()
+                binding.sectionBody.text = buildString {
+                    appendLine("Java Runtime Manager")
+                    appendLine()
+                    runtimeManager.statusFields(info).forEach { appendLine("- ${it.label}: ${it.value} (source: ${it.source})") }
+                }
+            }
             AppSection.GRAPHICS -> binding.sectionBody.text = devBlock(
                 "Graphics / Renderer Manager",
                 "NOT IMPLEMENTED",
                 "Renderer API, compatibility checks, and install flow are planned for M4. No renderer is bundled or faked in M1.x."
+            )
+            AppSection.LOADERS -> binding.sectionBody.text = devBlock(
+                "Mod Loaders",
+                "NOT IMPLEMENTED",
+                "Fabric/Forge/NeoForge/Quilt installers and compatibility checks are not implemented in M2."
+            )
+            AppSection.MODS -> binding.sectionBody.text = devBlock(
+                "Mods",
+                "NOT IMPLEMENTED",
+                "Per-instance mod list management is not implemented in M2."
+            )
+            AppSection.RESOURCEPACKS -> binding.sectionBody.text = devBlock(
+                "Resource Packs",
+                "NOT IMPLEMENTED",
+                "Per-instance resource pack management is not implemented in M2."
+            )
+            AppSection.SHADERPACKS -> binding.sectionBody.text = devBlock(
+                "Shader Packs",
+                "NOT IMPLEMENTED",
+                "Per-instance shader pack management is not implemented in M2."
             )
             AppSection.CONTROLS -> binding.sectionBody.text = devBlock(
                 "Custom Controls",
@@ -308,7 +393,9 @@ class MainActivity : AppCompatActivity() {
                 appendLine("Source: Android Runtime.getRuntime() (sampled on refresh/event)")
                 appendLine()
                 appendLine("App heap (current): ${dashboardProvider.heapSnapshot()}")
-                appendLine("CPU usage: NOT AVAILABLE (no reliable app CPU% method enabled in M1.1)")
+                appendLine("CPU usage: NOT AVAILABLE (no reliable app CPU% method enabled)")
+                val auth = authManager.status()
+                appendLine("Account: ${auth.state} (source: local AuthManager; ${auth.detail})")
                 appendLine()
                 append("Full diagnostics/export pipeline is not implemented yet.")
             }
@@ -322,7 +409,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine("Branch target: main (feature PR workflow)")
                 appendLine("Build verification: GitHub Actions only")
                 appendLine()
-                appendLine("M1.1 scope: terminal UX refinement (status accuracy, navigation, command UX, settings profiles).")
+                appendLine("M2 scope: real instance repository, runtime/auth diagnostics, manifest parser; launch pipeline remains NOT IMPLEMENTED.")
                 appendLine("NOT IMPLEMENTED: Minecraft launch, Java runtime provisioning, renderer install/use, extension loading.")
                 appendLine()
                 append(getString(R.string.about_note))
@@ -342,10 +429,9 @@ class MainActivity : AppCompatActivity() {
     private fun refreshInstancesUi() {
         val selected = instances.firstOrNull { it.name == selectedInstanceName }
         binding.instancesHint.text = if (instances.isEmpty()) {
-            "${getString(R.string.no_instances)}\nSource: local instance scan not implemented in M1.x; no fake entries shown."
+            "${getString(R.string.no_instances)}\nSource: local instance repository (no fake entries shown)."
         } else {
-            val previewCount = instances.count { it.isPreview }
-            "Instances: ${instances.size} (${previewCount} preview). Source: local manager state."
+            "Instances: ${instances.size}. Source: local instance repository (JSON)."
         }
         instanceAdapter.submit(instances.toList(), selected?.name, settings.accentColor.argb.toInt())
     }
@@ -387,6 +473,15 @@ class MainActivity : AppCompatActivity() {
             CommandActionType.REFRESH_STATUS -> {
                 renderDashboard()
                 if (currentSection == AppSection.HOME || currentSection == AppSection.DIAGNOSTICS) renderSection()
+            }
+            CommandActionType.PREFLIGHT_LAUNCH -> {
+                val selected = instances.firstOrNull { it.name == selectedInstanceName }
+                val validation = launchValidator.validate(selected, authManager.status(), runtimeManager.detect())
+                validation.checks.forEach { check ->
+                    appendConsole(if (check.state.name == "PASS") CommandStatus.SUCCESS.label else CommandStatus.BLOCKED.label,
+                        "${check.name}: ${check.detail}")
+                }
+                appendConsole(CommandStatus.BLOCKED.label, "canLaunch=${validation.canLaunch}; no process started")
             }
         }
         renderSuggestions("")

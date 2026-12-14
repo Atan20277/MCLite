@@ -3,7 +3,13 @@ package com.atan.mclite.core.model
 enum class AppSection(val key: String, val label: String) {
     HOME("home", "HOME"),
     INSTANCES("instances", "INSTANCES"),
+    VERSIONS("versions", "VERSIONS"),
+    RUNTIME("runtime", "RUNTIME"),
     GRAPHICS("graphics", "GRAPHICS"),
+    LOADERS("loaders", "LOADERS"),
+    MODS("mods", "MODS"),
+    RESOURCEPACKS("resourcepacks", "RESOURCE PACKS"),
+    SHADERPACKS("shaderpacks", "SHADER PACKS"),
     CONTROLS("controls", "CONTROLS"),
     EXTENSIONS("extensions", "EXTENSIONS"),
     DIAGNOSTICS("diagnostics", "DIAGNOSTICS"),
@@ -31,14 +37,39 @@ data class StatusField(
     val source: String
 )
 
-data class InstanceEntry(
-    val name: String,
-    val minecraftVersion: String,
-    val source: String,
-    val isPreview: Boolean = false
-)
-
 data class ConsoleLine(
     val prefix: String,
     val message: String
 )
+
+enum class InstanceStatus {
+    NOT_INSTALLED,
+    INCOMPLETE,
+    READY
+}
+
+data class InstanceConfig(
+    val id: String,
+    val name: String,
+    val minecraftVersion: String = "unselected",
+    val modLoader: String = "vanilla",
+    val javaRuntime: String = "auto-detect",
+    val renderer: String = "auto",
+    val memoryMb: Int = 1024,
+    val jvmArgs: String = "",
+    val status: InstanceStatus = InstanceStatus.NOT_INSTALLED,
+    val notes: String = "Created locally. No Minecraft files installed."
+)
+
+enum class RendererMode(val key: String, val label: String) {
+    AUTO("auto", "Auto (not selected)"),
+    GL4ES("gl4es", "GL4ES"),
+    MOBILE_GLUES("mobileglues", "MobileGlues"),
+    ZINK("zink", "Zink"),
+    VIRGL("virgl", "VirGL");
+
+    companion object {
+        fun fromKey(value: String?): RendererMode =
+            entries.firstOrNull { it.key.equals(value, ignoreCase = true) } ?: AUTO
+    }
+}
