@@ -1,6 +1,8 @@
 package com.atan.mclite.core.instance
 
 import android.content.Context
+import com.atan.mclite.core.model.InstanceConfig
+import com.atan.mclite.core.model.InstanceStatus
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

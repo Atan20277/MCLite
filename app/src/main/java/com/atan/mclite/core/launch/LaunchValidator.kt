@@ -2,8 +2,8 @@ package com.atan.mclite.core.launch
 
 import com.atan.mclite.core.auth.AuthState
 import com.atan.mclite.core.auth.AuthStatus
-import com.atan.mclite.core.instance.InstanceConfig
-import com.atan.mclite.core.instance.InstanceStatus
+import com.atan.mclite.core.model.InstanceConfig
+import com.atan.mclite.core.model.InstanceStatus
 import com.atan.mclite.core.runtime.RuntimeInfo
 
 enum class LaunchCheckState {
