@@ -7,7 +7,8 @@ enum class CommandActionType {
     CLEAR_CONSOLE,
     OPEN_SECTION,
     SELECT_INSTANCE,
-    REFRESH_STATUS
+    REFRESH_STATUS,
+    PREFLIGHT_LAUNCH
 }
 
 enum class CommandStatus(val label: String) {
@@ -64,6 +65,7 @@ class CommandProcessor(
                     "echo <text>          - print text",
                     "open <section>       - open section (home/instances/graphics/controls/extensions/diagnostics/settings/about)",
                     "select <item>        - select known instance by name",
+                    "preflight            - show launch validation checks (no launch performed)",
                     "launch               - BLOCKED (not implemented; no fake launch)"
                 ),
                 normalizedCommand = input,
@@ -154,6 +156,14 @@ class CommandProcessor(
                 }
             }
 
+            "preflight" -> CommandResult(
+                status = CommandStatus.NOT_IMPLEMENTED,
+                lines = listOf("Launch preflight available in Diagnostics view. Real launch is NOT IMPLEMENTED."),
+                action = CommandAction(CommandActionType.PREFLIGHT_LAUNCH),
+                normalizedCommand = input,
+                commandName = cmd
+            )
+
             "launch" -> CommandResult(
                 status = CommandStatus.BLOCKED,
                 lines = listOf(
@@ -196,6 +206,6 @@ class CommandProcessor(
     }
 
     companion object {
-        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "launch")
+        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "preflight", "launch")
     }
 }

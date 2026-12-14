@@ -11,8 +11,8 @@ android {
         applicationId = "com.atan.mclite"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1-m1.1"
+        versionCode = 4
+        versionName = "0.3.0-m2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,4 +57,5 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

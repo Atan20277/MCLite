@@ -2,11 +2,11 @@ package com.atan.mclite.core.dashboard
 
 import android.os.Build
 import com.atan.mclite.BuildConfig
-import com.atan.mclite.core.model.InstanceEntry
+import com.atan.mclite.core.model.InstanceConfig
 import com.atan.mclite.core.model.StatusField
 
 class DashboardProvider {
-    fun statusFields(selectedInstance: InstanceEntry?): List<StatusField> = listOf(
+    fun statusFields(selectedInstance: InstanceConfig?): List<StatusField> = listOf(
         StatusField(
             label = "App",
             value = "RUNNING (${BuildConfig.VERSION_NAME})",
