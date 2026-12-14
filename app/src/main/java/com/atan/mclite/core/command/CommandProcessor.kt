@@ -1,5 +1,6 @@
 package com.atan.mclite.core.command
 
+import com.atan.mclite.core.content.ContentType
 import com.atan.mclite.core.model.AppSection
 
 enum class CommandActionType {
@@ -9,7 +10,8 @@ enum class CommandActionType {
     SELECT_INSTANCE,
     REFRESH_STATUS,
     PREFLIGHT_LAUNCH,
-    INSTALL_VERSION
+    INSTALL_VERSION,
+    MANAGE_CONTENT
 }
 
 enum class CommandStatus(val label: String) {
@@ -67,6 +69,7 @@ class CommandProcessor(
                     "open <section>       - open section (type 'open' alone for the list)",
                     "select <item>        - select known instance by name",
                     "install <version>    - download/verify game files for selected instance",
+                    "content <type> <op> - manage mods/resourcepacks/shaderpacks (list/enable/disable/delete)",
                     "preflight            - show launch validation checks (no launch performed)",
                     "launch               - BLOCKED (not implemented; no fake launch)"
                 ),
@@ -173,6 +176,34 @@ class CommandProcessor(
                 }
             }
 
+            "content" -> {
+                val typeKey = args.getOrNull(0)?.lowercase().orEmpty()
+                val operation = args.getOrNull(1)?.lowercase().orEmpty()
+                val name = args.drop(2).joinToString(" ").trim()
+                val validType = ContentType.fromKey(typeKey) != null
+                val validOperation = operation in setOf("list", "enable", "disable", "delete")
+                val needsName = operation != "list" && name.isNotEmpty()
+                if (!validType || !validOperation || (operation != "list" && !needsName)) {
+                    CommandResult(
+                        status = CommandStatus.ERROR,
+                        lines = listOf(
+                            "Usage: content <mods|resourcepacks|shaderpacks> <list|enable|disable|delete> [file]",
+                            "Types: ${ContentType.entries.joinToString(", ") { it.key }}"
+                        ),
+                        normalizedCommand = input,
+                        commandName = cmd
+                    )
+                } else {
+                    CommandResult(
+                        status = CommandStatus.SUCCESS,
+                        lines = listOf("Content command queued: $typeKey $operation ${if (operation == "list") "" else name}".trim()),
+                        action = CommandAction(CommandActionType.MANAGE_CONTENT, target = listOf(typeKey, operation, name).joinToString("|")),
+                        normalizedCommand = input,
+                        commandName = cmd
+                    )
+                }
+            }
+
             "preflight" -> CommandResult(
                 status = CommandStatus.NOT_IMPLEMENTED,
                 lines = listOf("Launch preflight available in Diagnostics view. Real launch is NOT IMPLEMENTED."),
@@ -223,6 +254,6 @@ class CommandProcessor(
     }
 
     companion object {
-        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "install", "preflight", "launch")
+        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "install", "content", "preflight", "launch")
     }
 }

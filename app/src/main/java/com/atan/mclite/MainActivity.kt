@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.atan.mclite.core.command.CommandActionType
+import com.atan.mclite.core.content.ContentManager
+import com.atan.mclite.core.content.ContentType
 import com.atan.mclite.core.command.CommandProcessor
 import com.atan.mclite.core.command.CommandStatus
 import com.atan.mclite.core.dashboard.DashboardProvider
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var runtimeManager: RuntimeManager
     private lateinit var launchValidator: LaunchValidator
     private lateinit var installService: MinecraftInstallService
+    private lateinit var contentManager: ContentManager
 
     private var currentSection: AppSection = AppSection.HOME
     private val consoleLines = mutableListOf<ConsoleLine>()
@@ -81,6 +84,7 @@ class MainActivity : AppCompatActivity() {
             File(filesDir, "instances"),
             File(filesDir, "cache/version_manifest_v2.json")
         )
+        contentManager = ContentManager(File(filesDir, "instances"))
         instances.addAll(instanceRepo.load())
 
         setupNav()
@@ -384,21 +388,9 @@ class MainActivity : AppCompatActivity() {
                 "NOT IMPLEMENTED",
                 "Fabric/Forge/NeoForge/Quilt installers and compatibility checks are not implemented in M2."
             )
-            AppSection.MODS -> binding.sectionBody.text = devBlock(
-                "Mods",
-                "NOT IMPLEMENTED",
-                "Per-instance mod list management is not implemented in M2."
-            )
-            AppSection.RESOURCEPACKS -> binding.sectionBody.text = devBlock(
-                "Resource Packs",
-                "NOT IMPLEMENTED",
-                "Per-instance resource pack management is not implemented in M2."
-            )
-            AppSection.SHADERPACKS -> binding.sectionBody.text = devBlock(
-                "Shader Packs",
-                "NOT IMPLEMENTED",
-                "Per-instance shader pack management is not implemented in M2."
-            )
+            AppSection.MODS -> renderContentSection(ContentType.MOD)
+            AppSection.RESOURCEPACKS -> renderContentSection(ContentType.RESOURCE_PACK)
+            AppSection.SHADERPACKS -> renderContentSection(ContentType.SHADER_PACK)
             AppSection.CONTROLS -> binding.sectionBody.text = devBlock(
                 "Custom Controls",
                 "NOT IMPLEMENTED",
@@ -507,6 +499,7 @@ class MainActivity : AppCompatActivity() {
                 appendConsole(CommandStatus.BLOCKED.label, "canLaunch=${validation.canLaunch}; no process started")
             }
             CommandActionType.INSTALL_VERSION -> result.action.target?.let { startInstall(it) }
+            CommandActionType.MANAGE_CONTENT -> result.action.target?.let { applyContentCommand(it) }
         }
         renderSuggestions("")
     }
@@ -575,6 +568,67 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.apply { name = "mclite-install" }.start()
+    }
+
+    private fun renderContentSection(type: ContentType) {
+        val selected = instances.firstOrNull { it.name == selectedInstanceName }
+        binding.sectionBody.text = buildString {
+            appendLine("${type.key.uppercase()} — ${selected?.name ?: "NO INSTANCE SELECTED"}")
+            appendLine()
+            if (selected == null) {
+                appendLine("Select an instance first. No content list is shown.")
+            } else {
+                val entries = contentManager.list(selected.id, type)
+                appendLine("Files: ${entries.size} (source: local instance directory)")
+                entries.forEach { entry ->
+                    val flag = if (entry.enabled) "[ON]" else "[OFF]"
+                    appendLine("- $flag ${entry.displayName} (${entry.sizeBytes} bytes)")
+                }
+                if (entries.isEmpty()) appendLine("No supported files found in ${type.folder}/.")
+            }
+            appendLine()
+            appendLine("Commands: content ${type.key} list")
+            appendLine("          content ${type.key} enable <file> | disable <file> | delete <file>")
+            appendLine("Storage import: NOT IMPLEMENTED (place files in the instance directory).")
+        }
+    }
+
+    private fun applyContentCommand(encoded: String) {
+        val parts = encoded.split("|", limit = 3)
+        val type = ContentType.fromKey(parts.getOrNull(0))
+        val operation = parts.getOrNull(1)
+        val name = parts.getOrNull(2).orEmpty()
+        val selected = instances.firstOrNull { it.name == selectedInstanceName }
+        if (type == null || operation == null || selected == null) {
+            appendConsole(CommandStatus.ERROR.label, "Content command failed: select an instance and use a valid type/operation.")
+            return
+        }
+        when (operation) {
+            "list" -> {
+                val entries = contentManager.list(selected.id, type)
+                val summary = entries.joinToString(", ") { entry ->
+                    (if (entry.enabled) "ON:" else "OFF:") + entry.displayName
+                }
+                appendConsole(CommandStatus.SUCCESS.label, "$type: ${entries.size} file(s) - $summary")
+            }
+            "enable", "disable", "delete" -> {
+                val changed = when (operation) {
+                    "enable" -> contentManager.setEnabled(selected.id, type, name, true)
+                    "disable" -> contentManager.setEnabled(selected.id, type, name, false)
+                    else -> contentManager.delete(selected.id, type, name)
+                }
+                appendConsole(
+                    if (changed) CommandStatus.SUCCESS.label else CommandStatus.ERROR.label,
+                    if (changed) "$operation ${type.key}: $name" else "File not found or operation failed: $name"
+                )
+            }
+        }
+        val section = when (type) {
+            ContentType.MOD -> AppSection.MODS
+            ContentType.RESOURCE_PACK -> AppSection.RESOURCEPACKS
+            ContentType.SHADER_PACK -> AppSection.SHADERPACKS
+        }
+        if (currentSection == section) renderSection()
     }
 
     private fun primaryAbi(): String = when (android.os.Build.SUPPORTED_ABIS.firstOrNull()) {
