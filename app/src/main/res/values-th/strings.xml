@@ -1,4 +1,17 @@
 <resources>
     <string name="app_name">MCLite</string>
     <string name="status_bootstrap_ok">เริ่มต้นระบบพร้อม</string>
+
+    <string name="dashboard_title">CYBER TERMINAL LAUNCHER</string>
+    <string name="command_hint">พิมพ์คำสั่ง (help)</string>
+    <string name="command_run">RUN</string>
+    <string name="section_title_format">SECTION: %1$s</string>
+    <string name="no_instances">ไม่พบ instance ในเครื่อง (สถานะว่าง)</string>
+    <string name="preview_data_label">PREVIEW DATA (ยังไม่ได้ติดตั้งจริง)</string>
+    <string name="settings_title">การตั้งค่า (บันทึกถาวร)</string>
+    <string name="font_size_label">ขนาดตัวอักษรเทอร์มินัล</string>
+    <string name="accent_label">สีเน้น</string>
+    <string name="haptics_label">สั่นตอบสนอง</string>
+    <string name="animations_label">แอนิเมชัน UI</string>
+    <string name="about_note">M1 เน้น UI แบบเทอร์มินัล, การนำทาง, คำสั่ง, และการตั้งค่าในเครื่อง. ระบบ launch/runtime/renderer ยังไม่ถูก implement</string>
 </resources>

@@ -1,23 +1,397 @@
 package com.atan.mclite
 
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import com.atan.mclite.core.AppInfo
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.atan.mclite.core.command.CommandActionType
+import com.atan.mclite.core.command.CommandProcessor
+import com.atan.mclite.core.dashboard.DashboardProvider
+import com.atan.mclite.core.model.AppSection
+import com.atan.mclite.core.model.ConsoleLine
+import com.atan.mclite.core.model.InstanceEntry
+import com.atan.mclite.core.settings.AccentColor
+import com.atan.mclite.core.settings.LauncherSettings
+import com.atan.mclite.core.settings.SettingsRepository
+import com.atan.mclite.databinding.ActivityMainBinding
+import com.atan.mclite.ui.InstanceAdapter
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var settingsRepo: SettingsRepository
+    private lateinit var settings: LauncherSettings
+    private lateinit var dashboardProvider: DashboardProvider
+    private lateinit var commandProcessor: CommandProcessor
+    private lateinit var instanceAdapter: InstanceAdapter
+
+    private var currentSection: AppSection = AppSection.HOME
+    private val consoleLines = mutableListOf<ConsoleLine>()
+    private val commandHistory = mutableListOf<String>()
+    private var historyIndex = -1
+    private val navButtons = linkedMapOf<AppSection, Button>()
+
+    // M1: no real instance scanner implemented. Keep empty real state (not fake).
+    private val instances = mutableListOf<InstanceEntry>()
+    private var selectedInstanceName: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        val status = findViewById<TextView>(R.id.statusText)
-        status.text = buildString {
-            appendLine("MCLite")
-            appendLine("Version: ${BuildConfig.VERSION_NAME}")
-            appendLine("Package: ${BuildConfig.APPLICATION_ID}")
-            appendLine("Status: ${AppInfo.bootstrapStatus()}")
-            appendLine()
-            append("M0 foundation initialized. UI/engine features are implemented incrementally in milestones.")
+        settingsRepo = SettingsRepository(this)
+        settings = settingsRepo.load()
+        dashboardProvider = DashboardProvider()
+        commandProcessor = CommandProcessor(BuildConfig.VERSION_NAME, BuildConfig.APPLICATION_ID)
+
+        setupNav()
+        setupInstances()
+        setupConsoleInput()
+        setupSettingsControls()
+        applySettingsToUi()
+        renderDashboard()
+        openSection(AppSection.HOME, log = false)
+
+        appendConsole("SYS", "MCLite ${BuildConfig.VERSION_NAME} ready. Type 'help'.")
+        appendConsole("SYS", "Build/test verification: GitHub Actions only. No fake launch/renderer.")
+    }
+
+    private fun setupNav() {
+        AppSection.entries.forEach { section ->
+            val button = Button(this).apply {
+                text = section.label
+                isAllCaps = false
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 11f
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    maybeHaptic(it)
+                    openSection(section, log = true)
+                }
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+            binding.navContainer.addView(button, lp)
+            navButtons[section] = button
+        }
+        updateNavSelection()
+    }
+
+    private fun setupInstances() {
+        instanceAdapter = InstanceAdapter { entry ->
+            maybeHaptic(binding.instancesRecycler)
+            selectInstance(entry.name, fromUser = true)
+        }
+        binding.instancesRecycler.layoutManager = LinearLayoutManager(this)
+        binding.instancesRecycler.adapter = instanceAdapter
+        refreshInstancesUi()
+    }
+
+    private fun setupConsoleInput() {
+        binding.commandRunButton.setOnClickListener {
+            maybeHaptic(it)
+            runCommandFromInput()
+        }
+        binding.commandInput.setOnEditorActionListener { _, actionId, event ->
+            val isEnter = actionId == EditorInfo.IME_ACTION_DONE ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (isEnter) {
+                runCommandFromInput()
+                true
+            } else {
+                false
+            }
+        }
+        binding.commandInput.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    recallHistory(-1)
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    recallHistory(1)
+                    true
+                }
+                else -> false
+            }
         }
     }
+
+    private fun setupSettingsControls() {
+        binding.fontSizeSeek.max = LauncherSettings.MAX_FONT_SP - LauncherSettings.MIN_FONT_SP
+        binding.fontSizeSeek.progress = settings.terminalFontSizeSp - LauncherSettings.MIN_FONT_SP
+        binding.fontSizeSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                settings = settings.copy(terminalFontSizeSp = LauncherSettings.MIN_FONT_SP + progress)
+                persistAndApplySettings("Font size saved.")
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.accentGroup.setOnCheckedChangeListener { _, checkedId ->
+            val accent = when (checkedId) {
+                R.id.accentCyan -> AccentColor.CYAN
+                R.id.accentAmber -> AccentColor.AMBER
+                else -> AccentColor.GREEN
+            }
+            if (accent != settings.accentColor) {
+                settings = settings.copy(accentColor = accent)
+                persistAndApplySettings("Accent color saved.")
+            }
+        }
+
+        binding.hapticsSwitch.setOnCheckedChangeListener { view, isChecked ->
+            if (settings.hapticFeedback != isChecked) {
+                settings = settings.copy(hapticFeedback = isChecked)
+                persistAndApplySettings("Haptic feedback setting saved.")
+                if (isChecked) maybeHaptic(view)
+            }
+        }
+
+        binding.animationsSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (settings.uiAnimationsEnabled != isChecked) {
+                settings = settings.copy(uiAnimationsEnabled = isChecked)
+                persistAndApplySettings("UI animation setting saved.")
+                applyAnimationSetting()
+            }
+        }
+    }
+
+    private fun persistAndApplySettings(message: String) {
+        settingsRepo.save(settings)
+        applySettingsToUi()
+        binding.settingsSavedText.text = "$message (stored in SharedPreferences)"
+    }
+
+    private fun applySettingsToUi() {
+        val accent = settings.accentColor.argb.toInt()
+        binding.logoText.setTextColor(accent)
+        binding.sectionTitle.setTextColor(accent)
+        binding.consoleTitle.setTextColor(accent)
+        binding.commandInput.backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+        binding.commandRunButton.setTextColor(accent)
+
+        val sp = settings.terminalFontSizeSp.toFloat()
+        binding.statusText.textSize = sp
+        binding.sectionBody.textSize = sp
+        binding.consoleOutput.textSize = (sp - 1f).coerceAtLeast(10f)
+        binding.commandInput.textSize = sp
+        binding.instancesHint.textSize = (sp - 1f).coerceAtLeast(10f)
+        binding.settingsSavedText.textSize = (sp - 2f).coerceAtLeast(10f)
+
+        when (settings.accentColor) {
+            AccentColor.GREEN -> binding.accentGroup.check(R.id.accentGreen)
+            AccentColor.CYAN -> binding.accentGroup.check(R.id.accentCyan)
+            AccentColor.AMBER -> binding.accentGroup.check(R.id.accentAmber)
+        }
+        if (binding.hapticsSwitch.isChecked != settings.hapticFeedback) binding.hapticsSwitch.isChecked = settings.hapticFeedback
+        if (binding.animationsSwitch.isChecked != settings.uiAnimationsEnabled) binding.animationsSwitch.isChecked = settings.uiAnimationsEnabled
+        binding.fontSizeValue.text = "${settings.terminalFontSizeSp} sp"
+        val progress = settings.terminalFontSizeSp - LauncherSettings.MIN_FONT_SP
+        if (binding.fontSizeSeek.progress != progress) binding.fontSizeSeek.progress = progress
+
+        applyAnimationSetting()
+        updateNavSelection()
+        renderDashboard()
+        renderSection()
+        refreshInstancesUi()
+    }
+
+    private fun applyAnimationSetting() {
+        val transition = if (settings.uiAnimationsEnabled) android.animation.LayoutTransition() else null
+        binding.contentPanel.layoutTransition = transition
+        binding.dashboardPanel.layoutTransition = if (settings.uiAnimationsEnabled) android.animation.LayoutTransition() else null
+    }
+
+    private fun renderDashboard() {
+        val selected = instances.firstOrNull { it.name == selectedInstanceName }
+        val lines = dashboardProvider.statusFields(selected).joinToString("\n") { field ->
+            "- ${field.label}: ${field.value}\n  source: ${field.source}"
+        }
+        binding.statusText.text = lines
+    }
+
+    private fun openSection(section: AppSection, log: Boolean) {
+        currentSection = section
+        updateNavSelection()
+        renderSection()
+        if (log) appendConsole("NAV", "Opened ${section.label}")
+    }
+
+    private fun updateNavSelection() {
+        val accent = settings.accentColor.argb.toInt()
+        navButtons.forEach { (section, button) ->
+            val selected = section == currentSection
+            button.setTextColor(if (selected) accent else 0xFFD6D6D6.toInt())
+            button.alpha = if (selected) 1f else 0.82f
+        }
+    }
+
+    private fun renderSection() {
+        binding.sectionTitle.text = getString(R.string.section_title_format, currentSection.label)
+        binding.genericScroll.isVisible = currentSection != AppSection.INSTANCES && currentSection != AppSection.SETTINGS
+        binding.instancesPanel.isVisible = currentSection == AppSection.INSTANCES
+        binding.settingsScroll.isVisible = currentSection == AppSection.SETTINGS
+
+        when (currentSection) {
+            AppSection.HOME -> binding.sectionBody.text = buildString {
+                appendLine("MCLite Terminal Dashboard")
+                appendLine()
+                appendLine("Status: READY (UI shell)")
+                appendLine("Source: local app state")
+                appendLine()
+                appendLine("Quick commands:")
+                appendLine("- help")
+                appendLine("- status")
+                appendLine("- open instances")
+                appendLine("- open settings")
+                appendLine()
+                appendLine("Notes:")
+                appendLine("- No fake launch/renderer/runtime data.")
+                appendLine("- Features not implemented are labeled clearly.")
+            }
+            AppSection.INSTANCES -> refreshInstancesUi()
+            AppSection.GRAPHICS -> binding.sectionBody.text = devBlock(
+                "Graphics / Renderer Manager",
+                "NOT IMPLEMENTED",
+                "Renderer API, compatibility checks, and install flow are planned for M4. No renderer is bundled or faked in M1."
+            )
+            AppSection.CONTROLS -> binding.sectionBody.text = devBlock(
+                "Custom Controls",
+                "NOT IMPLEMENTED",
+                "Touch control editor/mapping is planned for M6."
+            )
+            AppSection.EXTENSIONS -> binding.sectionBody.text = devBlock(
+                "Extensions",
+                "NOT IMPLEMENTED",
+                "Extension API/manager is planned for M5. No extension loading in M1."
+            )
+            AppSection.DIAGNOSTICS -> binding.sectionBody.text = devBlock(
+                "Diagnostics",
+                "DEVELOPMENT",
+                "Basic runtime/app memory is shown on Dashboard (real app heap values). Full diagnostics/export pipeline is not implemented yet."
+            )
+            AppSection.SETTINGS -> {
+                binding.settingsSavedText.text = "Settings are persisted locally (SharedPreferences)."
+            }
+            AppSection.ABOUT -> binding.sectionBody.text = buildString {
+                appendLine("MCLite")
+                appendLine("Version: ${BuildConfig.VERSION_NAME}")
+                appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+                appendLine("Branch target: main (feature PR workflow)")
+                appendLine("Build verification: GitHub Actions only")
+                appendLine()
+                appendLine("M1 scope: Terminal-style dashboard, navigation, command center, local settings.")
+                appendLine("NOT IMPLEMENTED: Minecraft launch, Java runtime provisioning, renderer install/use, extension loading.")
+                appendLine()
+                append(getString(R.string.about_note))
+            }
+        }
+    }
+
+    private fun devBlock(title: String, status: String, detail: String): String = buildString {
+        appendLine(title)
+        appendLine()
+        appendLine("Status: $status")
+        appendLine("Source: M1 UI state / roadmap")
+        appendLine()
+        append(detail)
+    }
+
+    private fun refreshInstancesUi() {
+        val selected = instances.firstOrNull { it.name == selectedInstanceName }
+        binding.instancesHint.text = if (instances.isEmpty()) {
+            "${getString(R.string.no_instances)}\nSource: local instance scan not implemented in M1; no fake entries shown."
+        } else {
+            val previewCount = instances.count { it.isPreview }
+            "Instances: ${instances.size} (${previewCount} preview). Source: local manager state."
+        }
+        instanceAdapter.submit(instances.toList(), selected?.name, settings.accentColor.argb.toInt())
+    }
+
+    private fun selectInstance(name: String, fromUser: Boolean) {
+        val match = instances.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (match == null) {
+            appendConsole("ERR", "Cannot select '$name': instance not found.")
+            return
+        }
+        selectedInstanceName = match.name
+        renderDashboard()
+        refreshInstancesUi()
+        if (fromUser) appendConsole("OK", "Selected instance: ${match.name}")
+    }
+
+    private fun runCommandFromInput() {
+        val raw = binding.commandInput.text?.toString().orEmpty()
+        if (raw.isBlank()) {
+            appendConsole("ERR", "Empty command. Type 'help'.")
+            return
+        }
+        commandHistory.add(raw)
+        historyIndex = commandHistory.size
+        appendConsole("CMD", raw)
+        binding.commandInput.setText("")
+
+        val result = commandProcessor.execute(raw, instances.map { it.name })
+        result.lines.forEach { line -> appendConsole(if (result.ok) "OK" else "ERR", line) }
+
+        when (result.action.type) {
+            CommandActionType.NONE -> Unit
+            CommandActionType.CLEAR_CONSOLE -> clearConsole()
+            CommandActionType.OPEN_SECTION -> result.action.section?.let { openSection(it, log = false) }
+            CommandActionType.SELECT_INSTANCE -> result.action.target?.let { selectInstance(it, fromUser = false) }
+            CommandActionType.REFRESH_STATUS -> {
+                renderDashboard()
+                if (currentSection == AppSection.HOME || currentSection == AppSection.DIAGNOSTICS) renderSection()
+            }
+        }
+    }
+
+    private fun recallHistory(delta: Int) {
+        if (commandHistory.isEmpty()) return
+        historyIndex = (historyIndex + delta).coerceIn(0, commandHistory.size)
+        val text = if (historyIndex == commandHistory.size) "" else commandHistory[historyIndex]
+        binding.commandInput.setText(text)
+        binding.commandInput.setSelection(binding.commandInput.text?.length ?: 0)
+    }
+
+    private fun appendConsole(prefix: String, message: String) {
+        consoleLines.add(ConsoleLine(prefix, message))
+        if (consoleLines.size > 300) {
+            repeat(consoleLines.size - 300) { consoleLines.removeAt(0) }
+        }
+        binding.consoleOutput.text = consoleLines.joinToString("\n") { "[${it.prefix}] ${it.message}" }
+        binding.consoleScroll.post { binding.consoleScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+    }
+
+    private fun clearConsole() {
+        consoleLines.clear()
+        binding.consoleOutput.text = ""
+    }
+
+    private fun maybeHaptic(view: android.view.View) {
+        if (settings.hapticFeedback) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
