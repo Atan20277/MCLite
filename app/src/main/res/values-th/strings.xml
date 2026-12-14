@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MCLite</string>
+    <string name="status_bootstrap_ok">เริ่มต้นระบบพร้อม</string>
+</resources>
