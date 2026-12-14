@@ -26,7 +26,10 @@ data class LibraryRule(val action: String, val os: OsRule?)
 
 data class Library(val name: String, val artifact: ArtifactRef?, val rules: List<LibraryRule>) {
     fun allowedFor(platform: PlatformProfile): Boolean {
-        var allowed = true
+        if (rules.isEmpty()) return true
+        // With explicit allow rules, unmatched platforms are disallowed.
+        // With only disallow rules, unmatched platforms are allowed.
+        var allowed = rules.none { it.action.equals("allow", ignoreCase = true) }
         rules.forEach { rule ->
             if (rule.os == null || rule.os.matches(platform)) {
                 allowed = rule.action.equals("allow", ignoreCase = true)

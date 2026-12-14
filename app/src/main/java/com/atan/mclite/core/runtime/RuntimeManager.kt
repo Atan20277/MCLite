@@ -31,7 +31,7 @@ class RuntimeManager(private val supportedAbis: List<String>, private val runtim
         } else {
             RuntimeInfo(
                 source = RuntimeSource.ANDROID_ART,
-                version = System.getProperty("java.version", "UNKNOWN"),
+                version = System.getProperty("java.version") ?: "UNKNOWN",
                 abi = primaryAbi,
                 canRunMinecraftJava = false,
                 reason = "Android ART/app VM detected. Not a verified Minecraft Java runtime."
