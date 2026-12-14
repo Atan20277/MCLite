@@ -1,0 +1,10 @@
+<resources>
+    <color name="mclite_bg">#101214</color>
+    <color name="mclite_panel">#161A1D</color>
+    <color name="mclite_panel_alt">#121619</color>
+    <color name="mclite_text">#D6D6D6</color>
+    <color name="mclite_text_muted">#8A9499</color>
+    <color name="mclite_accent">#7CFC8A</color>
+    <color name="mclite_error">#FF7A7A</color>
+    <color name="mclite_border">#2A3338</color>
+</resources>

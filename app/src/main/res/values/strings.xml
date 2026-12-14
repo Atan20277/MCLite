@@ -1,4 +1,17 @@
 <resources>
     <string name="app_name">MCLite</string>
     <string name="status_bootstrap_ok">Bootstrap OK</string>
+
+    <string name="dashboard_title">CYBER TERMINAL LAUNCHER</string>
+    <string name="command_hint">type command (help)</string>
+    <string name="command_run">RUN</string>
+    <string name="section_title_format">SECTION: %1$s</string>
+    <string name="no_instances">No local instances found. (Empty state)</string>
+    <string name="preview_data_label">PREVIEW DATA (not installed)</string>
+    <string name="settings_title">Settings (persistent)</string>
+    <string name="font_size_label">Terminal font size</string>
+    <string name="accent_label">Accent color</string>
+    <string name="haptics_label">Haptic feedback</string>
+    <string name="animations_label">UI animation</string>
+    <string name="about_note">MCLite M1 focuses on terminal-style UI, navigation, command handling, and local settings. Game launch/runtime/renderers are intentionally not implemented.</string>
 </resources>
