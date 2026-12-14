@@ -2,8 +2,9 @@ package com.atan.mclite.core.settings
 
 enum class AccentColor(val key: String, val label: String, val argb: Long) {
     GREEN("green", "Green", 0xFF7CFC8AFF),
+    AMBER("amber", "Amber", 0xFFFFC86BFF),
     CYAN("cyan", "Cyan", 0xFF66E6FFFF),
-    AMBER("amber", "Amber", 0xFFFFC86BFF);
+    MONOCHROME("monochrome", "Monochrome", 0xFFE6E6E6FF);
 
     companion object {
         fun fromKey(value: String?): AccentColor =
