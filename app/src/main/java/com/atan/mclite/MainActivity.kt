@@ -1,6 +1,8 @@
 package com.atan.mclite
 
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -14,6 +16,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.atan.mclite.core.command.CommandActionType
 import com.atan.mclite.core.command.CommandProcessor
+import com.atan.mclite.core.command.CommandStatus
 import com.atan.mclite.core.dashboard.DashboardProvider
 import com.atan.mclite.core.model.AppSection
 import com.atan.mclite.core.model.ConsoleLine
@@ -35,11 +38,11 @@ class MainActivity : AppCompatActivity() {
 
     private var currentSection: AppSection = AppSection.HOME
     private val consoleLines = mutableListOf<ConsoleLine>()
-    private val commandHistory = mutableListOf<String>()
+    private val commandHistory = ArrayDeque<String>()
     private var historyIndex = -1
     private val navButtons = linkedMapOf<AppSection, Button>()
 
-    // M1: no real instance scanner implemented. Keep empty real state (not fake).
+    // M1.x: no real instance scanner implemented. Keep empty real state (not fake).
     private val instances = mutableListOf<InstanceEntry>()
     private var selectedInstanceName: String? = null
 
@@ -63,6 +66,7 @@ class MainActivity : AppCompatActivity() {
 
         appendConsole("SYS", "MCLite ${BuildConfig.VERSION_NAME} ready. Type 'help'.")
         appendConsole("SYS", "Build/test verification: GitHub Actions only. No fake launch/renderer.")
+        renderSuggestions("")
     }
 
     private fun setupNav() {
@@ -108,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             runCommandFromInput()
         }
         binding.commandInput.setOnEditorActionListener { _, actionId, event ->
-            val isEnter = actionId == EditorInfo.IME_ACTION_DONE ||
+            val isEnter = actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO ||
                 (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             if (isEnter) {
                 runCommandFromInput()
@@ -121,16 +125,24 @@ class MainActivity : AppCompatActivity() {
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    recallHistory(-1)
-                    true
+                    recallHistory(-1); true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    recallHistory(1)
-                    true
+                    recallHistory(1); true
+                }
+                KeyEvent.KEYCODE_TAB -> {
+                    applyFirstSuggestion(); true
                 }
                 else -> false
             }
         }
+        binding.commandInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderSuggestions(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
     }
 
     private fun setupSettingsControls() {
@@ -150,6 +162,7 @@ class MainActivity : AppCompatActivity() {
             val accent = when (checkedId) {
                 R.id.accentCyan -> AccentColor.CYAN
                 R.id.accentAmber -> AccentColor.AMBER
+                R.id.accentMono -> AccentColor.MONOCHROME
                 else -> AccentColor.GREEN
             }
             if (accent != settings.accentColor) {
@@ -196,11 +209,13 @@ class MainActivity : AppCompatActivity() {
         binding.commandInput.textSize = sp
         binding.instancesHint.textSize = (sp - 1f).coerceAtLeast(10f)
         binding.settingsSavedText.textSize = (sp - 2f).coerceAtLeast(10f)
+        binding.commandHintText.textSize = (sp - 2f).coerceAtLeast(9f)
 
         when (settings.accentColor) {
             AccentColor.GREEN -> binding.accentGroup.check(R.id.accentGreen)
             AccentColor.CYAN -> binding.accentGroup.check(R.id.accentCyan)
             AccentColor.AMBER -> binding.accentGroup.check(R.id.accentAmber)
+            AccentColor.MONOCHROME -> binding.accentGroup.check(R.id.accentMono)
         }
         if (binding.hapticsSwitch.isChecked != settings.hapticFeedback) binding.hapticsSwitch.isChecked = settings.hapticFeedback
         if (binding.animationsSwitch.isChecked != settings.uiAnimationsEnabled) binding.animationsSwitch.isChecked = settings.uiAnimationsEnabled
@@ -213,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         renderDashboard()
         renderSection()
         refreshInstancesUi()
+        renderSuggestions(binding.commandInput.text?.toString().orEmpty())
     }
 
     private fun applyAnimationSetting() {
@@ -242,6 +258,7 @@ class MainActivity : AppCompatActivity() {
             val selected = section == currentSection
             button.setTextColor(if (selected) accent else 0xFFD6D6D6.toInt())
             button.alpha = if (selected) 1f else 0.82f
+            button.isSelected = selected
         }
     }
 
@@ -272,7 +289,7 @@ class MainActivity : AppCompatActivity() {
             AppSection.GRAPHICS -> binding.sectionBody.text = devBlock(
                 "Graphics / Renderer Manager",
                 "NOT IMPLEMENTED",
-                "Renderer API, compatibility checks, and install flow are planned for M4. No renderer is bundled or faked in M1."
+                "Renderer API, compatibility checks, and install flow are planned for M4. No renderer is bundled or faked in M1.x."
             )
             AppSection.CONTROLS -> binding.sectionBody.text = devBlock(
                 "Custom Controls",
@@ -282,13 +299,19 @@ class MainActivity : AppCompatActivity() {
             AppSection.EXTENSIONS -> binding.sectionBody.text = devBlock(
                 "Extensions",
                 "NOT IMPLEMENTED",
-                "Extension API/manager is planned for M5. No extension loading in M1."
+                "Extension API/manager is planned for M5. No extension loading in M1.x."
             )
-            AppSection.DIAGNOSTICS -> binding.sectionBody.text = devBlock(
-                "Diagnostics",
-                "DEVELOPMENT",
-                "Basic runtime/app memory is shown on Dashboard (real app heap values). Full diagnostics/export pipeline is not implemented yet."
-            )
+            AppSection.DIAGNOSTICS -> binding.sectionBody.text = buildString {
+                appendLine("Diagnostics")
+                appendLine()
+                appendLine("Status: DEVELOPMENT")
+                appendLine("Source: Android Runtime.getRuntime() (sampled on refresh/event)")
+                appendLine()
+                appendLine("App heap (current): ${dashboardProvider.heapSnapshot()}")
+                appendLine("CPU usage: NOT AVAILABLE (no reliable app CPU% method enabled in M1.1)")
+                appendLine()
+                append("Full diagnostics/export pipeline is not implemented yet.")
+            }
             AppSection.SETTINGS -> {
                 binding.settingsSavedText.text = "Settings are persisted locally (SharedPreferences)."
             }
@@ -299,7 +322,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine("Branch target: main (feature PR workflow)")
                 appendLine("Build verification: GitHub Actions only")
                 appendLine()
-                appendLine("M1 scope: Terminal-style dashboard, navigation, command center, local settings.")
+                appendLine("M1.1 scope: terminal UX refinement (status accuracy, navigation, command UX, settings profiles).")
                 appendLine("NOT IMPLEMENTED: Minecraft launch, Java runtime provisioning, renderer install/use, extension loading.")
                 appendLine()
                 append(getString(R.string.about_note))
@@ -319,7 +342,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshInstancesUi() {
         val selected = instances.firstOrNull { it.name == selectedInstanceName }
         binding.instancesHint.text = if (instances.isEmpty()) {
-            "${getString(R.string.no_instances)}\nSource: local instance scan not implemented in M1; no fake entries shown."
+            "${getString(R.string.no_instances)}\nSource: local instance scan not implemented in M1.x; no fake entries shown."
         } else {
             val previewCount = instances.count { it.isPreview }
             "Instances: ${instances.size} (${previewCount} preview). Source: local manager state."
@@ -330,28 +353,31 @@ class MainActivity : AppCompatActivity() {
     private fun selectInstance(name: String, fromUser: Boolean) {
         val match = instances.firstOrNull { it.name.equals(name, ignoreCase = true) }
         if (match == null) {
-            appendConsole("ERR", "Cannot select '$name': instance not found.")
+            appendConsole(CommandStatus.ERROR.label, "Cannot select '$name': instance not found.")
             return
         }
         selectedInstanceName = match.name
         renderDashboard()
         refreshInstancesUi()
-        if (fromUser) appendConsole("OK", "Selected instance: ${match.name}")
+        if (fromUser) appendConsole(CommandStatus.SUCCESS.label, "Selected instance: ${match.name}")
     }
 
     private fun runCommandFromInput() {
         val raw = binding.commandInput.text?.toString().orEmpty()
         if (raw.isBlank()) {
-            appendConsole("ERR", "Empty command. Type 'help'.")
+            appendConsole(CommandStatus.ERROR.label, "Empty command. Type 'help'.")
             return
         }
-        commandHistory.add(raw)
-        historyIndex = commandHistory.size
         appendConsole("CMD", raw)
         binding.commandInput.setText("")
 
         val result = commandProcessor.execute(raw, instances.map { it.name })
-        result.lines.forEach { line -> appendConsole(if (result.ok) "OK" else "ERR", line) }
+        result.lines.forEach { line -> appendConsole(result.status.label, line) }
+
+        if (result.isSuccess && result.normalizedCommand.isNotBlank()) {
+            pushHistory(result.normalizedCommand)
+        }
+        historyIndex = commandHistory.size
 
         when (result.action.type) {
             CommandActionType.NONE -> Unit
@@ -363,20 +389,64 @@ class MainActivity : AppCompatActivity() {
                 if (currentSection == AppSection.HOME || currentSection == AppSection.DIAGNOSTICS) renderSection()
             }
         }
+        renderSuggestions("")
+    }
+
+    private fun pushHistory(command: String) {
+        if (commandHistory.lastOrNull() == command) return
+        commandHistory.addLast(command)
+        while (commandHistory.size > MAX_HISTORY) {
+            commandHistory.removeFirst()
+        }
     }
 
     private fun recallHistory(delta: Int) {
         if (commandHistory.isEmpty()) return
-        historyIndex = (historyIndex + delta).coerceIn(0, commandHistory.size)
-        val text = if (historyIndex == commandHistory.size) "" else commandHistory[historyIndex]
+        val maxIndex = commandHistory.size
+        if (historyIndex < 0 || historyIndex > maxIndex) historyIndex = maxIndex
+        historyIndex = (historyIndex + delta).coerceIn(0, maxIndex)
+        val text = if (historyIndex == maxIndex) "" else commandHistory.elementAt(historyIndex)
         binding.commandInput.setText(text)
+        binding.commandInput.setSelection(binding.commandInput.text?.length ?: 0)
+    }
+
+    private fun renderSuggestions(raw: String) {
+        val suggestions = commandProcessor.suggestions(raw, instances.map { it.name })
+        binding.suggestionContainer.removeAllViews()
+        suggestions.forEach { suggestion ->
+            val chip = TextView(this).apply {
+                text = suggestion
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 10f
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setTextColor(settings.accentColor.argb.toInt())
+                setBackgroundResource(R.drawable.panel_bg)
+                setOnClickListener {
+                    maybeHaptic(it)
+                    binding.commandInput.setText(suggestion + if (suggestion.endsWith(" ")) "" else " ")
+                    binding.commandInput.setSelection(binding.commandInput.text?.length ?: 0)
+                    binding.commandInput.requestFocus()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+            binding.suggestionContainer.addView(chip, lp)
+        }
+        binding.suggestionScroll.isVisible = suggestions.isNotEmpty()
+    }
+
+    private fun applyFirstSuggestion() {
+        val first = commandProcessor.suggestions(binding.commandInput.text?.toString().orEmpty(), instances.map { it.name }).firstOrNull() ?: return
+        binding.commandInput.setText(first + if (first.endsWith(" ")) "" else " ")
         binding.commandInput.setSelection(binding.commandInput.text?.length ?: 0)
     }
 
     private fun appendConsole(prefix: String, message: String) {
         consoleLines.add(ConsoleLine(prefix, message))
-        if (consoleLines.size > 300) {
-            repeat(consoleLines.size - 300) { consoleLines.removeAt(0) }
+        if (consoleLines.size > MAX_CONSOLE_LINES) {
+            repeat(consoleLines.size - MAX_CONSOLE_LINES) { consoleLines.removeAt(0) }
         }
         binding.consoleOutput.text = consoleLines.joinToString("\n") { "[${it.prefix}] ${it.message}" }
         binding.consoleScroll.post { binding.consoleScroll.fullScroll(android.view.View.FOCUS_DOWN) }
@@ -394,4 +464,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val MAX_HISTORY = 50
+        private const val MAX_CONSOLE_LINES = 300
+    }
 }

@@ -15,7 +15,7 @@ class DashboardProvider {
         StatusField(
             label = "Java Runtime",
             value = "NOT AVAILABLE (no runtime bundled/detected)",
-            source = "Runtime probe: not implemented in M1"
+            source = "Runtime probe: not implemented in M1.x"
         ),
         StatusField(
             label = "Minecraft Version",
@@ -33,9 +33,14 @@ class DashboardProvider {
             source = "Renderer manager (planned M4)"
         ),
         StatusField(
-            label = "Memory",
-            value = memorySnapshot(),
-            source = "Android Runtime.getRuntime() (app heap)"
+            label = "App Heap",
+            value = heapSnapshot(),
+            source = "Android Runtime.getRuntime() (app heap, sampled on refresh/event)"
+        ),
+        StatusField(
+            label = "CPU Usage",
+            value = "NOT AVAILABLE (no reliable app CPU% method enabled in M1.1)",
+            source = "Not measured; would require sampled proc/stat delta to be trustworthy"
         ),
         StatusField(
             label = "Device ABI",
@@ -44,7 +49,7 @@ class DashboardProvider {
         )
     )
 
-    fun memorySnapshot(): String {
+    fun heapSnapshot(): String {
         val rt = Runtime.getRuntime()
         val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
         val maxMb = rt.maxMemory() / (1024 * 1024)

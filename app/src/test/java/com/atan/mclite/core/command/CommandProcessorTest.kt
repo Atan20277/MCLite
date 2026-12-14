@@ -7,19 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommandProcessorTest {
-    private val processor = CommandProcessor(appVersion = "0.2.0-m1", appId = "com.atan.mclite")
+    private val processor = CommandProcessor(appVersion = "0.2.1-m1.1", appId = "com.atan.mclite")
 
     @Test
     fun help_returnsCommandList() {
         val result = processor.execute("help", emptyList())
-        assertTrue(result.ok)
+        assertEquals(CommandStatus.SUCCESS, result.status)
+        assertTrue(result.isSuccess)
         assertTrue(result.lines.any { it.contains("open <section>") })
+    }
+
+    @Test
+    fun version_returnsVersion() {
+        val result = processor.execute("version", emptyList())
+        assertEquals(CommandStatus.SUCCESS, result.status)
+        assertTrue(result.lines.first().contains("0.2.1-m1.1"))
     }
 
     @Test
     fun open_validSection_returnsAction() {
         val result = processor.execute("open settings", emptyList())
-        assertTrue(result.ok)
+        assertEquals(CommandStatus.SUCCESS, result.status)
         assertEquals(CommandActionType.OPEN_SECTION, result.action.type)
         assertEquals(AppSection.SETTINGS, result.action.section)
     }
@@ -27,29 +35,44 @@ class CommandProcessorTest {
     @Test
     fun open_invalidSection_returnsError() {
         val result = processor.execute("open nope", emptyList())
-        assertFalse(result.ok)
+        assertEquals(CommandStatus.ERROR, result.status)
+        assertFalse(result.isSuccess)
         assertTrue(result.lines.first().contains("Usage: open <section>"))
     }
 
     @Test
     fun select_knownInstance_isCaseInsensitive() {
         val result = processor.execute("select fabric-1.21.11", listOf("Fabric-1.21.11"))
-        assertTrue(result.ok)
+        assertEquals(CommandStatus.SUCCESS, result.status)
         assertEquals(CommandActionType.SELECT_INSTANCE, result.action.type)
         assertEquals("Fabric-1.21.11", result.action.target)
     }
 
     @Test
-    fun launch_isBlocked() {
+    fun select_missingInstance_returnsError() {
+        val result = processor.execute("select vanilla", emptyList())
+        assertEquals(CommandStatus.ERROR, result.status)
+        assertTrue(result.lines.any { it.contains("No instances available") })
+    }
+
+    @Test
+    fun launch_isBlockedNotSuccess() {
         val result = processor.execute("launch", emptyList())
-        assertFalse(result.ok)
-        assertTrue(result.lines.first().contains("NOT IMPLEMENTED"))
+        assertEquals(CommandStatus.BLOCKED, result.status)
+        assertFalse(result.isSuccess)
+        assertTrue(result.lines.first().contains("BLOCKED/NOT IMPLEMENTED"))
     }
 
     @Test
     fun unknownCommand_returnsError() {
         val result = processor.execute("whatever", emptyList())
-        assertFalse(result.ok)
+        assertEquals(CommandStatus.ERROR, result.status)
         assertTrue(result.lines.first().contains("Unknown command"))
+    }
+
+    @Test
+    fun suggestions_forOpen_includeSections() {
+        val suggestions = processor.suggestions("open se", emptyList())
+        assertTrue(suggestions.contains("open settings"))
     }
 }

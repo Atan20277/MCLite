@@ -52,6 +52,7 @@
         android:layout_marginTop="8dp"
         android:background="@drawable/panel_bg"
         android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls"
         android:scrollbars="none">
 
         <LinearLayout
@@ -59,7 +60,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal" />
+            android:orientation="horizontal"
+            android:paddingBottom="2dp" />
     </HorizontalScrollView>
 
     <LinearLayout
@@ -211,6 +213,14 @@
                             android:fontFamily="monospace"
                             android:text="Amber"
                             android:textColor="@color/mclite_text" />
+
+                        <RadioButton
+                            android:id="@+id/accentMono"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="Monochrome"
+                            android:textColor="@color/mclite_text" />
                     </RadioGroup>
 
                     <androidx.appcompat.widget.SwitchCompat
@@ -247,7 +257,7 @@
     <LinearLayout
         android:id="@+id/commandPanel"
         android:layout_width="match_parent"
-        android:layout_height="170dp"
+        android:layout_height="190dp"
         android:layout_marginTop="8dp"
         android:background="@drawable/panel_bg"
         android:orientation="vertical">
@@ -261,6 +271,16 @@
             android:textColor="@color/mclite_accent"
             android:textSize="12sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/commandHintText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="monospace"
+            android:text="History separate from input. Use Up/Down to recall."
+            android:textColor="@color/mclite_text_muted"
+            android:textSize="10sp" />
 
         <ScrollView
             android:id="@+id/consoleScroll"
@@ -279,6 +299,20 @@
                 android:textColor="@color/mclite_text"
                 android:textSize="11sp" />
         </ScrollView>
+
+        <HorizontalScrollView
+            android:id="@+id/suggestionScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/suggestionContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
         <LinearLayout
             android:layout_width="match_parent"
