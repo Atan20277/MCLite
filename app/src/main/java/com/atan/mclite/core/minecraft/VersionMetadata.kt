@@ -132,7 +132,9 @@ class VersionMetadataParser {
 }
 
 class AssetIndexParser {
-    fun parse(raw: String): AssetIndex {
+    // The reference from version metadata supplies id/url/sha1/size; the downloaded
+    // index itself contains the objects map.
+    fun parse(raw: String, ref: AssetIndex? = null): AssetIndex {
         val obj = JSONObject(raw)
         val objectsObj = obj.optJSONObject("objects")
         val objects = mutableMapOf<String, AssetObject>()
@@ -145,10 +147,10 @@ class AssetIndexParser {
             }
         }
         return AssetIndex(
-            id = obj.optString("id", "legacy"),
-            url = obj.optString("url", ""),
-            sha1 = obj.optString("sha1", ""),
-            size = obj.optLong("size", 0L),
+            id = ref?.id ?: obj.optString("id", "legacy"),
+            url = ref?.url ?: obj.optString("url", ""),
+            sha1 = ref?.sha1 ?: obj.optString("sha1", ""),
+            size = ref?.size ?: obj.optLong("size", 0L),
             objects = objects
         )
     }

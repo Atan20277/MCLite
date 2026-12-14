@@ -38,7 +38,7 @@ class MinecraftInstallService(
         if (indexRef.sha1.isNotBlank() && !HashUtil.verifySha1(bytes, indexRef.sha1)) {
             throw IOException("Asset index SHA-1 mismatch for ${meta.id}")
         }
-        return AssetIndexParser().parse(String(bytes, Charsets.UTF_8))
+        return AssetIndexParser().parse(String(bytes, Charsets.UTF_8), indexRef)
     }
 
     fun install(

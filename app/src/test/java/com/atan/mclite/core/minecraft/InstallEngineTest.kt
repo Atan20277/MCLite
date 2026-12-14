@@ -51,7 +51,11 @@ class InstallEngineTest {
         assertTrue(tasks.any { it.relativePath == "libraries/org/x/linux.jar" })
         assertFalse(tasks.any { it.relativePath.contains("windows.jar") })
 
-        val index = AssetIndexParser().parse("""{"id":"1.21","objects":{"block":{"hash":"${HashUtil.sha1("asset".toByteArray())}","size":5}}}""")
+        val indexRef = AssetIndex("1.21", "https://example/index.json", HashUtil.sha1("index".toByteArray()), 5, emptyMap())
+        val index = AssetIndexParser().parse(
+            """{"objects":{"block":{"hash":"${HashUtil.sha1("asset".toByteArray())}","size":5}}}""",
+            indexRef
+        )
         val assetTasks = InstallPlanner().planAssets(index)
         assertEquals(2, assetTasks.size)
         assertTrue(assetTasks.any { it.relativePath.startsWith("assets/objects/") })
