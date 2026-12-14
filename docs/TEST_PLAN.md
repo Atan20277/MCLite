@@ -1,4 +1,5 @@
-# Test Plan (M2)
+# Test Plan (M2–M3)
 - Unit tests (JVM): command statuses/suggestions, settings profile parsing, instance model invariants, manifest parsing + SHA1 verification, launch validator (ensures never passes while pipeline absent).
 - CI: `.github/workflows/android-ci.yml` runs `testDebugUnitTest` + `assembleDebug`, uploads debug APK and SHA-256.
-- Device/real-launch tests: NOT RUN. No production launch claim is made.
+- M3 JVM tests: version metadata parsing/rules, client/library/asset planning, SHA-1 verification, resume/skip, and failure reporting with a fake fetcher (no network).
+- Device/real-launch and real-network install tests: NOT RUN. No production launch/install claim is made.

@@ -1,6 +1,10 @@
 package com.atan.mclite.core.minecraft
 
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 
 data class VersionSummary(
     val id: String,
@@ -52,5 +56,16 @@ object HashUtil {
     fun verifySha1(bytes: ByteArray, expected: String): Boolean {
         if (expected.isBlank()) return false
         return sha1(bytes).equals(expected.trim(), ignoreCase = true)
+    }
+
+    fun verifySha1(file: File, expected: String): Boolean {
+        if (expected.isBlank() || !file.exists()) return false
+        val digest = MessageDigest.getInstance("SHA-1")
+        val buffer = ByteArray(16 * 1024)
+        DigestInputStream(FileInputStream(file), digest).use { stream ->
+            while (stream.read(buffer) != -1) { }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+            .equals(expected.trim(), ignoreCase = true)
     }
 }
