@@ -2,16 +2,17 @@
 
 MCLite is a lightweight Minecraft Java launcher project for Android, focused on a modular architecture and a hybrid terminal-style GUI.
 
-## Status (M2 foundation)
+## Status (M4 foundation)
 
 | Area | State |
 | --- | --- |
 | Terminal dashboard, navigation, command center, persistent settings | Implemented (M0–M1.1) |
 | Local instance repository (JSON create/delete/duplicate/select) | Implemented (M2) |
-| Minecraft version manifest parser + SHA-1 verification | Implemented (M2, parsing/verification only) |
+| Minecraft install engine (manifest/metadata/assets, SHA-1, resume) + `install <version>` command | Implemented (M3/M3.1); real network/device run not yet validated |
 | Java runtime / auth / launch preflight diagnostics | Implemented as honest status models (M2) |
+| Per-instance mods/resource packs/shader packs file management | Implemented (M4); storage import/load-order NOT IMPLEMENTED |
 | Authenticated Microsoft account flow | NOT IMPLEMENTED (requires real OAuth app registration) |
-| Minecraft version/client/asset download engine | NOT IMPLEMENTED |
+| Minecraft version/client/asset download engine | Implemented in code; real device/network verification pending |
 | Real Minecraft Java launch on Android | NOT IMPLEMENTED |
 | Renderer integration, mod loaders, controls, extensions | NOT IMPLEMENTED |
 
