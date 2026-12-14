@@ -64,6 +64,22 @@ class CommandProcessorTest {
     }
 
     @Test
+    fun install_withVersion_returnsInstallAction() {
+        val result = processor.execute("install 1.21.11", emptyList())
+        assertEquals(CommandStatus.SUCCESS, result.status)
+        assertEquals(CommandActionType.INSTALL_VERSION, result.action.type)
+        assertEquals("1.21.11", result.action.target)
+        assertTrue(result.lines.any { it.contains("SHA-1 verification") })
+    }
+
+    @Test
+    fun install_withoutVersion_returnsError() {
+        val result = processor.execute("install", emptyList())
+        assertEquals(CommandStatus.ERROR, result.status)
+        assertTrue(result.lines.first().contains("Usage"))
+    }
+
+    @Test
     fun unknownCommand_returnsError() {
         val result = processor.execute("whatever", emptyList())
         assertEquals(CommandStatus.ERROR, result.status)
