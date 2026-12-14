@@ -30,7 +30,7 @@
 - Rule-aware library planning (allow/disallow with OS/arch/version regex) and asset object URL planning.
 - Download executor with atomic `.part` files, SHA-1 verification, skip-if-verified resume, cancellation, and failure reporting.
 - JVM tests with a fake fetcher (fixture JSON, no network) for parser/rules/planner/verification/resume/failure paths.
-- UI wiring and real-device install runs are still pending; no install is started by the UI in M3.
+- UI wiring: `install <version-id>` command fetches the manifest, resolves the version, downloads into the shared game root, verifies hashes, and only then marks the selected instance READY. Progress/errors are shown in the terminal. Real-device install runs are still pending.
 
 ### M4+: runtime/auth integration
 - Bundle/provision Android-compatible Java runtime (artifact strategy + ABI checks).

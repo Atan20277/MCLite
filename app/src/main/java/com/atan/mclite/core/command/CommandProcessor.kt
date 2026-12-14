@@ -8,7 +8,8 @@ enum class CommandActionType {
     OPEN_SECTION,
     SELECT_INSTANCE,
     REFRESH_STATUS,
-    PREFLIGHT_LAUNCH
+    PREFLIGHT_LAUNCH,
+    INSTALL_VERSION
 }
 
 enum class CommandStatus(val label: String) {
@@ -63,8 +64,9 @@ class CommandProcessor(
                     "status               - refresh/show status summary",
                     "clear                - clear command output",
                     "echo <text>          - print text",
-                    "open <section>       - open section (home/instances/graphics/controls/extensions/diagnostics/settings/about)",
+                    "open <section>       - open section (type 'open' alone for the list)",
                     "select <item>        - select known instance by name",
+                    "install <version>    - download/verify game files for selected instance",
                     "preflight            - show launch validation checks (no launch performed)",
                     "launch               - BLOCKED (not implemented; no fake launch)"
                 ),
@@ -156,6 +158,21 @@ class CommandProcessor(
                 }
             }
 
+            "install" -> {
+                val target = args.joinToString(" ").trim()
+                if (target.isEmpty()) {
+                    CommandResult(CommandStatus.ERROR, listOf("Usage: install <version-id>"), normalizedCommand = input, commandName = cmd)
+                } else {
+                    CommandResult(
+                        status = CommandStatus.SUCCESS,
+                        lines = listOf("Install requested for '$target'. Network download + SHA-1 verification started."),
+                        action = CommandAction(CommandActionType.INSTALL_VERSION, target = target),
+                        normalizedCommand = input,
+                        commandName = cmd
+                    )
+                }
+            }
+
             "preflight" -> CommandResult(
                 status = CommandStatus.NOT_IMPLEMENTED,
                 lines = listOf("Launch preflight available in Diagnostics view. Real launch is NOT IMPLEMENTED."),
@@ -167,7 +184,7 @@ class CommandProcessor(
             "launch" -> CommandResult(
                 status = CommandStatus.BLOCKED,
                 lines = listOf(
-                    "BLOCKED/NOT IMPLEMENTED: game launch is disabled in M1.x.",
+                    "BLOCKED/NOT IMPLEMENTED: game launch is disabled.",
                     "Reason: no verified Minecraft Java launch pipeline on Android in this milestone."
                 ),
                 normalizedCommand = input,
@@ -206,6 +223,6 @@ class CommandProcessor(
     }
 
     companion object {
-        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "preflight", "launch")
+        val COMMANDS: List<String> = listOf("help", "version", "status", "clear", "echo", "open", "select", "install", "preflight", "launch")
     }
 }

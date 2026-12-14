@@ -12,6 +12,7 @@
 - Instance repository (`core/instance`): JSON-backed local instance CRUD and isolation roots under `filesDir/instances/<id>`.
 - Minecraft (`core/minecraft`): manifest/version-metadata/asset-index parsers, rule-aware install planner, hash-verifying download executor, and install service using real piston endpoints.
 - Network (`core/network`): `HttpFetcher` abstraction with `UrlConnectionFetcher` implementation; tests inject a fake fetcher.
+- UI install flow: `install <version>` runs on a background thread, reports progress/errors, and updates instance state only after SHA-1 verification succeeds.
 - Runtime (`core/runtime`): detects Android ART vs provisioned runtime with explicit compatibility truth.
 - Auth (`core/auth`): local auth state model; requires external OAuth client registration; no fake accounts.
 - Launch (`core/launch`): preflight validation that explicitly fails while implementation is absent.

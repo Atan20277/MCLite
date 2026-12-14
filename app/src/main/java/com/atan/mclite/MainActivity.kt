@@ -24,12 +24,18 @@ import com.atan.mclite.core.auth.AuthManager
 import com.atan.mclite.core.auth.AuthState
 import com.atan.mclite.core.instance.InstanceRepository
 import com.atan.mclite.core.launch.LaunchValidator
+import com.atan.mclite.core.minecraft.MinecraftInstallService
+import com.atan.mclite.core.minecraft.PlatformProfile
+import com.atan.mclite.core.model.InstanceStatus
+import com.atan.mclite.core.network.UrlConnectionFetcher
 import com.atan.mclite.core.model.InstanceConfig
 import com.atan.mclite.core.runtime.RuntimeManager
 import com.atan.mclite.core.settings.AccentColor
 import com.atan.mclite.core.settings.LauncherSettings
 import com.atan.mclite.core.settings.SettingsRepository
 import com.atan.mclite.databinding.ActivityMainBinding
+import java.io.File
+import java.io.IOException
 import com.atan.mclite.ui.InstanceAdapter
 
 class MainActivity : AppCompatActivity() {
@@ -44,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var authManager: AuthManager
     private lateinit var runtimeManager: RuntimeManager
     private lateinit var launchValidator: LaunchValidator
+    private lateinit var installService: MinecraftInstallService
 
     private var currentSection: AppSection = AppSection.HOME
     private val consoleLines = mutableListOf<ConsoleLine>()
@@ -53,6 +60,8 @@ class MainActivity : AppCompatActivity() {
 
     private val instances = mutableListOf<InstanceConfig>()
     private var selectedInstanceName: String? = null
+    private var installRunning = false
+    private var installStatusText = "No install has been started."
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +76,11 @@ class MainActivity : AppCompatActivity() {
         authManager = AuthManager(this)
         runtimeManager = RuntimeManager(android.os.Build.SUPPORTED_ABIS.toList(), false)
         launchValidator = LaunchValidator()
+        installService = MinecraftInstallService(
+            UrlConnectionFetcher(),
+            File(filesDir, "instances"),
+            File(filesDir, "cache/version_manifest_v2.json")
+        )
         instances.addAll(instanceRepo.load())
 
         setupNav()
@@ -338,11 +352,20 @@ class MainActivity : AppCompatActivity() {
                 appendLine("- Features not implemented are labeled clearly.")
             }
             AppSection.INSTANCES -> refreshInstancesUi()
-            AppSection.VERSIONS -> binding.sectionBody.text = devBlock(
-                "Minecraft Versions",
-                "DEVELOPMENT",
-                "Manifest parser and SHA-1 verification are implemented. Network fetch/cache UI and version metadata download are not implemented in M2."
-            )
+            AppSection.VERSIONS -> {
+                val cached = installService.cachedManifest()
+                binding.sectionBody.text = buildString {
+                    appendLine("Minecraft Versions / Installer")
+                    appendLine()
+                    appendLine("Manifest source: ${MinecraftInstallService.MANIFEST_URL}")
+                    appendLine("Cached manifest: ${if (cached != null) "${cached.versions.size} versions (latest ${cached.latestRelease})" else "none yet"}")
+                    appendLine("Status: $installStatusText")
+                    appendLine()
+                    appendLine("Command: install <version-id>")
+                    appendLine("Requires a selected instance. Downloads client/libraries/assets into the shared game root with SHA-1 verification.")
+                    appendLine("Launch after install: NOT IMPLEMENTED (no verified Android Java runtime/native pipeline).")
+                }
+            }
             AppSection.RUNTIME -> {
                 val info = runtimeManager.detect()
                 binding.sectionBody.text = buildString {
@@ -483,8 +506,81 @@ class MainActivity : AppCompatActivity() {
                 }
                 appendConsole(CommandStatus.BLOCKED.label, "canLaunch=${validation.canLaunch}; no process started")
             }
+            CommandActionType.INSTALL_VERSION -> result.action.target?.let { startInstall(it) }
         }
         renderSuggestions("")
+    }
+
+    private fun startInstall(versionId: String) {
+        if (installRunning) {
+            appendConsole(CommandStatus.ERROR.label, "An install is already running.")
+            return
+        }
+        val selected = instances.firstOrNull { it.name == selectedInstanceName }
+        if (selected == null) {
+            appendConsole(CommandStatus.ERROR.label, "Select an instance before installing.")
+            return
+        }
+        installRunning = true
+        installStatusText = "Installing $versionId..."
+        appendConsole(CommandStatus.SUCCESS.label, "Install requested for $versionId (network + SHA-1 verification).")
+
+        Thread {
+            var ok = false
+            var finalMessage = "Install ended without a result."
+            try {
+                val manifest = installService.fetchManifest()
+                val version = manifest.versions.firstOrNull { it.id.equals(versionId, ignoreCase = true) }
+                    ?: throw IOException("Version '$versionId' not found in Mojang manifest (${manifest.versions.size} entries).")
+                val metadata = installService.fetchVersionMetadata(version)
+                val platform = PlatformProfile("linux", primaryAbi(), android.os.Build.VERSION.RELEASE)
+                var completed = 0
+                val report = installService.install(metadata, platform, onProgress = { task, bytes, total ->
+                    completed++
+                    if (completed % 50 == 0) {
+                        runOnUiThread {
+                            installStatusText = "Installing $versionId: $completed files checked, current ${task.relativePath} ($bytes/$total)"
+                            if (currentSection == AppSection.VERSIONS) renderSection()
+                        }
+                    }
+                })
+                ok = report.success
+                finalMessage = if (ok) {
+                    "Install complete for ${version.id}: ${report.installed} files verified, ${report.skippedVerified} already verified."
+                } else {
+                    "Install incomplete for ${version.id}: ${report.failures.size} failure(s). First: ${report.failures.first().reason}"
+                }
+                if (ok) {
+                    val updated = selected.copy(
+                        minecraftVersion = version.id,
+                        status = InstanceStatus.READY,
+                        notes = "Game files installed from Mojang endpoints and SHA-1 verified. Launch still NOT IMPLEMENTED."
+                    )
+                    instanceRepo.update(updated)
+                    val index = instances.indexOfFirst { it.id == selected.id }
+                    if (index >= 0) instances[index] = updated
+                    runOnUiThread {
+                        refreshInstancesUi()
+                        renderDashboard()
+                    }
+                }
+            } catch (e: Exception) {
+                finalMessage = "Install failed: ${e.message ?: e::class.java.simpleName}"
+            } finally {
+                runOnUiThread {
+                    installRunning = false
+                    installStatusText = finalMessage
+                    appendConsole(if (ok) CommandStatus.SUCCESS.label else CommandStatus.ERROR.label, finalMessage)
+                    if (currentSection == AppSection.VERSIONS) renderSection()
+                }
+            }
+        }.apply { name = "mclite-install" }.start()
+    }
+
+    private fun primaryAbi(): String = when (android.os.Build.SUPPORTED_ABIS.firstOrNull()) {
+        "arm64-v8a" -> "aarch64"
+        "armeabi-v7a" -> "arm"
+        else -> android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
     }
 
     private fun pushHistory(command: String) {
