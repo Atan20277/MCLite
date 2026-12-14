@@ -24,9 +24,13 @@
 - Add docs: architecture, blockers, license report, test notes.
 - CI: unit tests + debug APK artifact.
 
-### M3+: network/file install engine
-- Version manifest fetch/cache UI, version metadata download, library/client/assets download with hash verification/resume.
-- Instance file layout and integrity checks.
+### M3 (this PR): real install engine core
+- `HttpFetcher` abstraction + `UrlConnectionFetcher` using Mojang/piston endpoints with timeouts and HTTP error handling.
+- Real version manifest fetch/cache, version metadata fetch with SHA-1 check, asset index fetch with SHA-1 check.
+- Rule-aware library planning (allow/disallow with OS/arch/version regex) and asset object URL planning.
+- Download executor with atomic `.part` files, SHA-1 verification, skip-if-verified resume, cancellation, and failure reporting.
+- JVM tests with a fake fetcher (fixture JSON, no network) for parser/rules/planner/verification/resume/failure paths.
+- UI wiring and real-device install runs are still pending; no install is started by the UI in M3.
 
 ### M4+: runtime/auth integration
 - Bundle/provision Android-compatible Java runtime (artifact strategy + ABI checks).

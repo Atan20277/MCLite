@@ -10,7 +10,8 @@
 - UI (`MainActivity`, adapters): dashboard, sections, command center, settings.
 - Domain/model (`core/model`): app sections, instance config, renderer modes, console lines.
 - Instance repository (`core/instance`): JSON-backed local instance CRUD and isolation roots under `filesDir/instances/<id>`.
-- Minecraft (`core/minecraft`): manifest parser + SHA-1 verification; no network fetch/cache UI in M2.
+- Minecraft (`core/minecraft`): manifest/version-metadata/asset-index parsers, rule-aware install planner, hash-verifying download executor, and install service using real piston endpoints.
+- Network (`core/network`): `HttpFetcher` abstraction with `UrlConnectionFetcher` implementation; tests inject a fake fetcher.
 - Runtime (`core/runtime`): detects Android ART vs provisioned runtime with explicit compatibility truth.
 - Auth (`core/auth`): local auth state model; requires external OAuth client registration; no fake accounts.
 - Launch (`core/launch`): preflight validation that explicitly fails while implementation is absent.
